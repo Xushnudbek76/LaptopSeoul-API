@@ -1,0 +1,14 @@
+{
+  "name": "랩탑서울 | LaptopSeoul",
+  "short_name": "랩탑서울",
+  "description": "용산·강남·성수 노트북 쇼룸",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "start_url": "/",
+  "theme_color": "#E2231A",
+  "background_color": "#ffffff",
+  "display": "standalone"
+}

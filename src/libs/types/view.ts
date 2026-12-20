@@ -1,17 +1,16 @@
-import { ObjectId, Types } from "mongoose";
 import { ViewGroup } from "../enums/view.enum";
 
 export interface View {
-  _id: ObjectId;
-  memberId: ObjectId;
-  viewRefId: ObjectId;
+  _id: string;
+  memberId: string;
+  viewRefId: string;
   viewGroup: ViewGroup;
   createdAt: Date;
   updatedAt: Date;
 }
 
 export interface ViewInput {
-  memberId: ObjectId;
-  viewRefId: ObjectId;
+  memberId: string;
+  viewRefId: string;
   viewGroup: ViewGroup;
 }

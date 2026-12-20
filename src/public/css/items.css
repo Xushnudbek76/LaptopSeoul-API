@@ -70,3 +70,50 @@
   @media (max-width: 420px) {
     .form-grid-3 { grid-template-columns: 1fr; }
   }
+/* ===== Inventory filters, thumbnails, edit page ===== */
+.laptop-thumb {
+  width: 48px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--bg-3);
+  display: block;
+}
+.laptop-photo-count { font-family: var(--font-mono); font-size: 0.65rem; color: var(--text-muted); }
+
+.edit-photos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.75rem; }
+.edit-photo {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-3);
+}
+.edit-photo img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.edit-photo label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.edit-photo.is-removed img { opacity: 0.25; }
+.edit-photo .edit-photo__badge {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.65rem;
+  background: var(--accent);
+  color: #fff;
+}
+.edit-hint { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.5rem; }
+.edit-count.is-bad { color: var(--danger); font-weight: 700; }
+
+@media (max-width: 720px) {
+  .edit-photos { grid-template-columns: repeat(2, 1fr); }
+  .form-grid-2, .form-grid-3 { grid-template-columns: 1fr !important; }
+}

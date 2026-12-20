@@ -1,0 +1,143 @@
+<%- include('includes/header') %>
+<link rel="stylesheet" type="text/css" href="/css/users.css" />
+<%
+  const statusLabel = { ACTIVE: 'Active · 정상', BLOCK: 'Blocked · 차단', DELETE: 'Deleted · 탈퇴' };
+  const statusBadge = { ACTIVE: 'badge-active', BLOCK: 'badge-block', DELETE: 'badge-pause' };
+  const orderLabel = { PAUSE: 'Pending · 대기', PROCESS: 'Preparing · 준비 중', FINISH: 'Completed · 완료', DELETE: 'Cancelled · 취소' };
+  const orderBadge = { PAUSE: 'badge-pause', PROCESS: 'badge-active', FINISH: 'badge-active', DELETE: 'badge-block' };
+  const money = (o, n) => o.orderCurrency === 'KRW' ? '₩' + Number(n || 0).toLocaleString('ko-KR') : '$' + Number(n || 0).toLocaleString('en-US');
+  const when = (d) => d ? new Date(d).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-';
+  const photo = !user.memberImage ? '' : /^https?:\/\//.test(user.memberImage) ? user.memberImage : '/' + user.memberImage;
+  const live = orders.filter((o) => o.orderStatus !== 'DELETE');
+  const spentKrw = live.filter((o) => o.orderCurrency === 'KRW').reduce((s, o) => s + o.orderTotal, 0);
+  const shop = user.memberType === 'SHOP';
+%>
+
+<body class="page-body">
+  <nav class="navbar">
+    <div class="navbar-brand"><span style="color:var(--accent)">LAPTOP</span>SEOUL</div>
+    <button class="hamburger" onclick="toggleMenu()" aria-label="Menu">
+      <span></span><span></span><span></span>
+    </button>
+    <ul class="navbar-links" id="navbar-links">
+      <li><a href="/admin">Home</a></li>
+      <li><a href="/admin/item/all">Laptops</a></li>
+      <li><a href="/admin/order/all">Orders</a></li>
+      <li><a href="/admin/user/all" class="active">Users</a></li>
+      <li><a href="/admin/inquiry/all">Inquiries</a></li>
+      <li class="logout-link" onclick="return confirm('Logout?')"><a href="/admin/logout">Logout</a></li>
+    </ul>
+  </nav>
+
+  <div class="page-wrapper" style="display:flex; flex-direction:column; gap:1.5rem;">
+    <a href="/admin/user/all" class="btn btn-ghost btn-sm" style="align-self:flex-start;"><i class="fa fa-arrow-left"></i> Users · 회원 목록</a>
+
+    <div class="detail-grid">
+      <div style="display:flex; flex-direction:column; gap:1.5rem; min-width:0;">
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Orders · 주문 내역</span>
+            <span class="users-count"><%= live.length %> orders · ₩<%= spentKrw.toLocaleString('ko-KR') %></span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Order · 주문</th><th>Items · 상품</th><th>Total · 금액</th><th>Status · 상태</th></tr></thead>
+              <tbody>
+                <% if (orders.length === 0) { %>
+                  <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No orders · 주문이 없습니다.</td></tr>
+                <% } %>
+                <% orders.forEach((o) => { %>
+                <tr>
+                  <td>
+                    <a href="/admin/order/<%= o._id %>" style="font-family:var(--font-mono);font-size:0.82rem;color:var(--accent);text-decoration:underline;white-space:nowrap;"><%= o.orderCode || ('#' + String(o._id).slice(-8).toUpperCase()) %></a>
+                    <div style="font-size:0.72rem;color:var(--text-muted);"><%= when(o.createdAt) %></div>
+                  </td>
+                  <td style="font-size:0.8rem;">
+                    <% (o.orderItems || []).forEach((line) => { const l = (o.itemData || []).find((i) => String(i._id) === String(line.itemId)); %>
+                      <div><%= l ? l.laptopName : 'Laptop' %> × <%= line.itemQuantity %></div>
+                    <% }) %>
+                  </td>
+                  <td style="font-family:var(--font-mono);white-space:nowrap;"><%= money(o, o.orderTotal) %></td>
+                  <td><span class="badge <%= orderBadge[o.orderStatus] %>"><%= orderLabel[o.orderStatus] %></span></td>
+                </tr>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Reviews · 리뷰</span>
+            <span class="users-count"><%= reviews.length %></span>
+          </div>
+          <div class="panel-body">
+            <% if (reviews.length === 0) { %>
+              <p style="color:var(--text-muted);font-size:0.85rem;">No reviews · 작성한 리뷰가 없습니다.</p>
+            <% } %>
+            <ol class="timeline">
+              <% reviews.forEach((r) => { %>
+              <li>
+                <strong style="color:#eab308;"><%= '★'.repeat(r.rating) %><span style="color:var(--border-light);"><%= '★'.repeat(5 - r.rating) %></span></strong>
+                <% if (r.laptop) { %> · <a href="/admin/item/edit/<%= r.laptop._id %>" style="text-decoration:underline;"><%= r.laptop.laptopName %></a><% } %>
+                <% if (r.verifiedPurchase) { %> · <span style="color:var(--success);font-size:0.75rem;">Verified purchase · 구매 인증</span><% } %>
+                <div style="white-space:pre-wrap;word-break:break-word;margin-top:0.25rem;"><%= r.comment %></div>
+                <time><%= when(r.createdAt) %></time>
+              </li>
+              <% }) %>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:1.5rem; min-width:0;">
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Member · 회원 정보</span>
+            <span class="badge <%= statusBadge[user.memberStatus] %>"><%= statusLabel[user.memberStatus] %></span>
+          </div>
+          <div class="panel-body" style="display:flex; flex-direction:column; gap:1rem;">
+            <div class="member-nick-cell">
+              <% if (photo) { %>
+                <img class="member-avatar" src="<%= photo %>" alt="" style="width:48px;height:48px;object-fit:cover;" onerror="this.onerror=null;this.src='/img/no-photo.svg'" />
+              <% } else { %>
+                <div class="member-avatar" style="width:48px;height:48px;font-size:1rem;"><%= user.memberNick.charAt(0).toUpperCase() %></div>
+              <% } %>
+              <strong style="font-size:1.05rem;"><%= user.memberNick %></strong>
+            </div>
+            <dl class="detail-list">
+              <dt>Type · 구분</dt><dd><%= shop ? 'Admin · 관리자' : 'Customer · 고객' %></dd>
+              <dt>Phone · 전화</dt><dd><a href="tel:<%= user.memberPhone %>" style="text-decoration:underline;"><%= user.memberPhone %></a></dd>
+              <dt>Address · 주소</dt><dd><%= user.memberAddress || '-' %></dd>
+              <dt>Points · 포인트</dt><dd><%= (user.memberPoints || 0).toLocaleString('ko-KR') %>P</dd>
+              <dt>Joined · 가입일</dt><dd><%= when(user.createdAt) %></dd>
+              <% if (user.memberDesc) { %><dt>About · 소개</dt><dd><%= user.memberDesc %></dd><% } %>
+            </dl>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><span class="panel-title">Access · 이용 제한</span></div>
+          <div class="panel-body detail-actions">
+            <% if (isSelf || shop) { %>
+              <p style="font-size:0.82rem;color:var(--text-muted);">Admin accounts can't be blocked here. 관리자 계정은 여기서 차단할 수 없습니다.</p>
+            <% } else if (user.memberStatus === 'ACTIVE') { %>
+              <button type="button" class="btn btn-danger member-status-button" data-id="<%= user._id %>" data-nick="<%= user.memberNick %>" data-next="BLOCK"><i class="fa fa-ban"></i> Block · 차단하기</button>
+              <p style="font-size:0.78rem;color:var(--text-muted);">Blocked members are signed out at once and can't log in or order. 차단하면 즉시 로그아웃되고 로그인·주문할 수 없습니다.</p>
+            <% } else { %>
+              <button type="button" class="btn btn-primary member-status-button" data-id="<%= user._id %>" data-nick="<%= user.memberNick %>" data-next="ACTIVE"><i class="fa fa-check"></i> Unblock · 차단 해제</button>
+            <% } %>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+
+<script>
+  function toggleMenu() {
+    document.getElementById('navbar-links').classList.toggle('open');
+  }
+</script>
+<script src="/js/users.js"></script>
+<%- include('includes/footer') %>

@@ -1,19 +1,31 @@
-import mongoose from "mongoose";
-import dotenv from 'dotenv';
+import "dotenv/config";
 import app from "./app";
-dotenv.config();
+import { pool, prisma } from "./libs/prisma";
 
-mongoose
-  .connect(process.env.MONGO_URI as string)
-  .then((data) => {
-    console.log("MongoDB connected successfully");
-    const PORT = process.env.PORT ?? 3003;
-    app.listen(PORT, function() {
-      console.log(`The server is running successfully 😊 on port: ${PORT}`);
-      console.log(`Admin project on http://localhost:${PORT}/admin \n`);
-    })
-  })
-  .catch((err: Error) => {
-    console.error("MongoDB connection error:", err.message);
-    process.exit(1); 
+async function main() {
+  await prisma.$connect();
+  console.log("PostgreSQL connected successfully");
+
+  const PORT = process.env.PORT ?? 3003;
+  const server = app.listen(PORT, () => {
+    console.log(`The server is running successfully 😊 on port: ${PORT}`);
+    console.log(`Admin project on http://localhost:${PORT}/admin \n`);
   });
+
+  // Close the HTTP server and database connections cleanly (Heroku sends SIGTERM on restart).
+  const shutdown = () => {
+    server.close(() => {
+      prisma
+        .$disconnect()
+        .then(() => pool.end())
+        .finally(() => process.exit(0));
+    });
+  };
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+}
+
+main().catch((err: Error) => {
+  console.error("PostgreSQL connection error:", err.message);
+  process.exit(1);
+});

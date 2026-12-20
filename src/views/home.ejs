@@ -6,7 +6,7 @@
 <body class="home-body">
   <nav class="navbar">
     <div class="navbar-brand">
-      <span class="brand-x">X</span>LAPTOP
+      <span class="brand-x">LAPTOP</span>SEOUL
     </div>
     <button class="hamburger" onclick="toggleMenu()" aria-label="Menu">
       <span></span><span></span><span></span>
@@ -18,7 +18,9 @@
         <li><a href="/admin/login">Login</a></li>
       <% } else { %>
         <li><a href="/admin/item/all">Laptops</a></li>
+        <li><a href="/admin/order/all">Orders</a></li>
         <li><a href="/admin/user/all">Users</a></li>
+        <li><a href="/admin/inquiry/all">Inquiries</a></li>
         <li class="logout-link" onclick="return confirm('Logout?')"><a href="/admin/logout">Logout</a></li>
       <% } %>
     </ul>
@@ -26,17 +28,18 @@
 
   <section class="hero">
     <div class="hero-content">
-      <div class="hero-label">Admin Dashboard</div>
+      <div class="hero-label">Seoul Admin Console</div>
       <h1 class="hero-title">
-        <span class="x">X</span><span class="dash">-</span>LAPTOP
+        <span class="x">LAPTOP</span><span class="dash">·</span>SEOUL
       </h1>
-      <p class="hero-sub">Manage your laptop inventory, users, and orders from one place.</p>
+      <p class="hero-sub">Manage Seoul inventory, deposit verifications, store pickups, and users.</p>
       <div class="hero-actions">
         <% if (!member) { %>
           <a href="/admin/login" class="btn btn-primary"><i class="fa fa-sign-in-alt"></i> Login</a>
           <a href="/admin/signup" class="btn btn-ghost">Create Account</a>
         <% } else { %>
           <a href="/admin/item/all" class="btn btn-primary"><i class="fa fa-laptop"></i> Manage Laptops</a>
+          <a href="/admin/order/all" class="btn btn-ghost"><i class="fa fa-receipt"></i> Manage Orders</a>
           <a href="/admin/user/all" class="btn btn-ghost">View Users</a>
         <% } %>
       </div>

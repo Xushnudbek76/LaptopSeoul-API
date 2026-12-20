@@ -30,8 +30,8 @@ Full-stack e-commerce platform for buying and managing laptops, built with the M
 | **Language** | TypeScript |
 | **Runtime** | Node.js |
 | **Framework** | Express.js |
-| **Database** | MongoDB + Mongoose ORM |
-| **Session Store** | MongoDB (connect-mongodb-session) |
+| **Database** | PostgreSQL + Prisma ORM |
+| **Session Store** | PostgreSQL (connect-pg-simple) |
 | **Template Engine** | EJS (admin dashboard) |
 | **File Upload** | Multer |
 | **Auth** | JWT + express-session + bcryptjs |
@@ -55,12 +55,6 @@ X-laptop/
 │   │   ├── Member.service.ts     # User operations
 │   │   ├── Order.service.ts      # Order processing
 │   │   └── View.service.ts       # View/visit tracking
-│   ├── schema/               # Mongoose schemas
-│   │   ├── Item.model.ts
-│   │   ├── Member.model.ts
-│   │   ├── Order.model.ts
-│   │   ├── OrderItems.model.ts
-│   │   └── View.model.ts
 │   ├── libs/
 │   │   ├── enums/                # TypeScript enums
 │   │   │   ├── item.enum.ts          # Laptop brand, category, status
@@ -75,6 +69,7 @@ X-laptop/
 │   │   ├── utils/                # Utilities
 │   │   │   └── uploader.ts           # Multer file upload config
 │   │   ├── Errors.ts             # Custom error classes
+│   │   ├── prisma.ts             # Shared Prisma client (adds `_id`, hides passwords)
 │   │   └── config.ts             # App configuration
 │   ├── views/                # EJS templates (admin SSR)
 │   │   ├── home.ejs
@@ -87,9 +82,17 @@ X-laptop/
 │   ├── router-admin.ts       # Admin dashboard routes
 │   ├── app.ts                # Express app setup
 │   └── server.ts             # Entry point
+├── prisma/
+│   ├── schema.prisma         # Database tables, enums and relations
+│   └── migrations/           # SQL migrations (applied with `prisma migrate`)
+├── scripts/
+│   ├── local-postgres.ts     # `npm run db:local`: PostgreSQL with nothing to install
+│   └── seed.ts               # `npm run seed`: sample laptops and customers
+├── test/                     # Jest setup: a throwaway test database
 ├── uploads/                  # Uploaded files (gitignored)
-├── __tests__/                # Jest test suites
+├── src/__tests__/            # Jest test suites (run against PostgreSQL)
 ├── .env                      # Environment variables (gitignored)
+├── prisma.config.ts          # Prisma CLI settings (reads DATABASE_URL)
 ├── jest.config.ts
 ├── tsconfig.json
 └── package.json
@@ -161,7 +164,7 @@ Production deployment guide:
 ### Prerequisites
 
 - Node.js 18+
-- MongoDB (local or Atlas)
+- PostgreSQL 14+ (local, Docker or a hosted provider)
 
 ### Installation
 
@@ -178,20 +181,37 @@ cd X-laptop
 npm install
 ```
 
-3. **Set up environment variables**
+This also generates the Prisma client (`src/generated/prisma`, not committed).
+
+3. **Start PostgreSQL**
+
+If PostgreSQL isn't installed, run one from the project, with nothing to install, and leave it running in its own terminal:
+
+```bash
+npm run db:local
+```
+
+It keeps its data in `.postgres/` (gitignored) and listens on port 5432. Postgres.app, Homebrew or Docker work just as well.
+
+4. **Set up environment variables**
 
 Create a `.env` file in the root directory:
 
 ```env
 PORT=3003
-MONGO_URI=mongodb://localhost:27017/x-laptop
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/x_laptop
 SECRET_TOKEN=your-secret-token-here
-JWT_SECRET=your-jwt-secret-here
 SESSION_SECRET=your-session-secret-here
-AUTH_TIMER=10800000
 ```
 
-4. **Start the development server**
+5. **Create the tables, and add sample data if you want it**
+
+```bash
+npm run db:deploy
+npm run seed
+```
+
+6. **Start the development server**
 
 ```bash
 npm run start:dev
@@ -199,7 +219,19 @@ npm run start:dev
 
 The application will be available at:
 - **API**: `http://localhost:3003`
-- **Admin Dashboard**: `http://localhost:3003/admin`
+- **Admin Dashboard**: `http://localhost:3003/admin` (the first visit to `/admin/signup` creates the shop account)
+
+### Database changes
+
+Edit `prisma/schema.prisma`, then create and apply a migration:
+
+```bash
+npm run db:migrate -- --name describe-the-change
+```
+
+Commit the new folder in `prisma/migrations`. On Heroku the `release` step in the `Procfile` applies new migrations (`prisma migrate deploy`) before each release starts; the Docker image does the same when it starts. `npm run db:studio` opens Prisma Studio to browse the data.
+
+Ids are 24-character hex strings (the same format as MongoDB ObjectIds), and every record in the API also has `_id`, so the frontend reads them as before.
 
 ### Build for Production
 
@@ -214,50 +246,23 @@ npm start
 npm test
 ```
 
+The tests use a real PostgreSQL database: Jest starts a throwaway one (from `embedded-postgres`) and stops it afterwards, so nothing needs to be running. To use your own server instead, set `TEST_DATABASE_URL` to an empty database; its tables are emptied by the tests.
+
 ## Data Models
 
-### Member
+The full definition, with every column, enum and index, is in [`prisma/schema.prisma`](./prisma/schema.prisma).
 
-| Field | Type | Description |
-|-------|------|-------------|
-| memberType | Enum (USER, SHOP) | Account type |
-| memberStatus | Enum (ACTIVE, BLOCK, DELETE) | Account status |
-| memberNick | String | Display name |
-| memberPhone | String | Phone number |
-| memberPassword | String (hashed) | BCrypted password |
-| memberAddress | String | Location |
-| memberDesc | String | Bio/description |
-| memberImage | String | Profile image path |
-| memberPoints | Number | Loyalty points |
-| memberLikes | Number | Total likes received |
-| memberCompletedOrders | Number | Completed order count |
-
-### Item (Laptop)
-
-| Field | Type | Description |
-|-------|------|-------------|
-| laptopStatus | Enum | Product visibility/status |
-| laptopCategory | Enum | Category (e.g., gaming, business) |
-| laptopBrand | Enum | Brand (e.g., Apple, Dell, HP) |
-| laptopName | String | Product name |
-| laptopPrice | Number | Selling price |
-| laptopRam | Number | RAM in GB |
-| laptopStorage | Number | Storage in GB |
-| laptopDesc | String | Product description |
-| laptopImages | String[] | Image paths (up to 5) |
-| laptopLikes | Number[] | Array of member IDs who liked |
-| laptopViews | Number | View count |
-| laptopSold | Number | Units sold |
-
-### Order
-
-| Field | Type | Description |
-|-------|------|-------------|
-| orderStatus | Enum | Current order status |
-| orderTotal | Number | Total amount |
-| orderDelivery | Number | Delivery address |
-| memberId | ObjectId | Reference to member |
-| orderItems | Array | Line items with quantities |
+| Table | Holds |
+|-------|-------|
+| `members` | Customers (USER) and the shop admin (SHOP): nickname, phone, bcrypt password, points, saved addresses |
+| `laptops` | Products: brand, category, specs, USD price, stock, photos, view count |
+| `orders` | Orders in KRW: payment method and status, delivery or store pickup, customer details, status history |
+| `order_items` | Order lines: laptop, quantity, unit price charged |
+| `reviews` | One review per member per laptop, with a verified-purchase flag |
+| `wishlists` | Laptops a member saved |
+| `views` | One row per member per laptop viewed, so view counts go up once per member |
+| `inquiries` | Messages from the Help page's contact form |
+| `session` | Admin login sessions (connect-pg-simple) |
 
 ## User Roles
 
@@ -271,7 +276,6 @@ npm test
 | Status | Description |
 |--------|-------------|
 | PAUSE | Draft/unpublished |
-| HOLD | Temporarily unavailable |
 | PROCESS | Active/available |
 | DELETE | Soft-deleted |
 | SOLD_OUT | Out of stock |

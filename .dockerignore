@@ -12,3 +12,4 @@ uploads/members/*
 !uploads/products/
 uploads/products/*
 !uploads/products/.gitkeep
+.postgres

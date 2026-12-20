@@ -22,6 +22,10 @@ export enum Message {
   NOT_AUTHENTICATED = "You are not authenticated, Please login first!",
   BAD_REQUEST = "Bad request",
   TOKEN_CREATION_FAILED = "Token creation error!",
+  WEAK_PASSWORD = "New password must be 6-64 characters and different from the current one",
+  NOT_ALLOWED = "You are not allowed to do this",
+  IMAGE_COUNT = "A laptop needs 1 to 5 photos",
+  DUPLICATE_LAPTOP = "A laptop with this name, brand, RAM and storage already exists",
 }
 
 class Errors extends Error {

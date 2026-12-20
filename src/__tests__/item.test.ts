@@ -1,159 +1,124 @@
 import ItemService from "../models/Item.service";
-import ItemModel from "../schema/Item.model";
 import { LaptopStatus } from "../libs/enums/item.enum";
 import Errors from "../libs/Errors";
+import { makeLaptop, makeMember, resetDb } from "../../test/db";
+
 beforeAll(() => {
   jest.spyOn(console, "log").mockImplementation(() => {});
-  jest.spyOn(console, "error").mockImplementation(() => {});
 });
-// Mock the entire Item model
-jest.mock("../schema/Item.model");
-jest.mock("../models/View.service");
 
-const mockLaptop = {
-  _id: "64f1a2b3c4d5e6f7a8b9c0d1",
-  laptopName: "MacBook Pro",
-  laptopBrand: "APPLE",
-  laptopCategory: "BUSINESS",
-  laptopPrice: 2000,
-  laptopRam: 16,
-  laptopStorage: 512,
-  laptopStatus: LaptopStatus.PROCESS,
-  laptopCpu: "M3",
-  laptopDisplaySize: 14,
-  laptopViews: 0,
-  laptopImages: [],
-};
+const inquiry = (extra: Record<string, unknown> = {}) =>
+  ({ order: "createdAt", page: 1, limit: 10, search: "", ...extra }) as never;
 
 describe("ItemService", () => {
-  let itemService: ItemService;
+  const itemService = new ItemService();
+  beforeEach(resetDb);
 
-  beforeEach(() => {
-    itemService = new ItemService();
-    jest.clearAllMocks();
-  });
-
-  // ── getItems ──────────────────────────────────────
   describe("getItems", () => {
-    it("should return list of laptops", async () => {
-      (ItemModel.aggregate as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue([mockLaptop]),
-      });
+    it("lists laptops on sale with their _id, and nothing else", async () => {
+      await makeLaptop({ laptopName: "MacBook Pro" });
+      await makeLaptop({ laptopStatus: LaptopStatus.PAUSE });
+      await makeLaptop({ laptopStatus: LaptopStatus.DELETE });
 
-      const result = await itemService.getItems({
-        order: "createdAt",
-        page: 1,
-        limit: 10,
-        search: "",
-      });
-
+      const result = await itemService.getItems(inquiry());
       expect(result).toHaveLength(1);
       expect(result[0].laptopName).toBe("MacBook Pro");
+      expect((result[0] as unknown as { _id: string })._id).toMatch(/^[a-f\d]{24}$/);
     });
 
-    it("should return empty array when no laptops found", async () => {
-      (ItemModel.aggregate as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue([]),
-      });
-
-      const result = await itemService.getItems({
-        order: "createdAt",
-        page: 1,
-        limit: 10,
-        search: "",
-      });
-
-      expect(result).toHaveLength(0);
+    it("returns an empty list when nothing matches", async () => {
+      expect(await itemService.getItems(inquiry())).toEqual([]);
     });
 
-    it("should filter by laptopBrand", async () => {
-      (ItemModel.aggregate as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue([mockLaptop]),
-      });
+    it("filters by brand, RAM, storage, price, stock and name", async () => {
+      await makeLaptop({ laptopName: "MacBook Air", laptopRam: 16, laptopStorage: 512, laptopPrice: 1000 });
+      await makeLaptop({ laptopBrand: "DELL", laptopName: "XPS 13", laptopRam: 32, laptopStorage: 1000, laptopPrice: 2000 });
+      await makeLaptop({ laptopBrand: "DELL", laptopName: "XPS Sold out", laptopLeftCount: 0, laptopRam: 8 });
 
-      const result = await itemService.getItems({
-        order: "createdAt",
-        page: 1,
-        limit: 10,
-        search: "",
-        laptopBrand: "APPLE" as any,
-      });
+      const names = async (extra: Record<string, unknown>) =>
+        (await itemService.getItems(inquiry(extra))).map((l) => l.laptopName).sort();
 
-      expect(ItemModel.aggregate).toHaveBeenCalled();
-      expect(result[0].laptopBrand).toBe("APPLE");
+      expect(await names({ laptopBrand: "DELL" })).toEqual(["XPS 13", "XPS Sold out"]);
+      expect(await names({ laptopRam: 16, laptopStorage: 512 })).toEqual(["MacBook Air"]);
+      expect(await names({ minPrice: 1500 })).toEqual(["XPS 13"]);
+      expect(await names({ laptopBrand: "DELL", inStock: true })).toEqual(["XPS 13"]);
+      expect(await names({ search: "xps 1" })).toEqual(["XPS 13"]);
+      expect(await names({ search: "a.*(" })).toEqual([]);
+      expect(await names({ laptopBrand: "NOKIA" })).toEqual([]);
     });
 
-    it("should filter by RAM and storage", async () => {
-      (ItemModel.aggregate as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue([mockLaptop]),
-      });
+    it("sorts by price and views, and pages", async () => {
+      await makeLaptop({ laptopName: "cheap", laptopPrice: 500, laptopViews: 9 });
+      await makeLaptop({ laptopName: "dear", laptopPrice: 3000, laptopViews: 1 });
+      await makeLaptop({ laptopName: "mid", laptopPrice: 1500, laptopViews: 5 });
 
-      const result = await itemService.getItems({
-        order: "createdAt",
-        page: 1,
-        limit: 10,
-        search: "",
-        laptopRam: 16,
-        laptopStorage: 512,
-      });
+      const names = async (extra: Record<string, unknown>) =>
+        (await itemService.getItems(inquiry(extra))).map((l) => l.laptopName);
 
-      expect(result[0].laptopRam).toBe(16);
-      expect(result[0].laptopStorage).toBe(512);
+      expect(await names({ order: "laptopPrice" })).toEqual(["cheap", "mid", "dear"]);
+      expect(await names({ order: "laptopPriceDesc" })).toEqual(["dear", "mid", "cheap"]);
+      expect(await names({ order: "laptopViews" })).toEqual(["cheap", "mid", "dear"]);
+      expect(await names({ order: "laptopPrice", page: 2, limit: 2 })).toEqual(["dear"]);
     });
   });
 
-  // ── createNewItem ─────────────────────────────────
+  describe("getItem", () => {
+    it("counts one view per logged-in member", async () => {
+      const laptop = await makeLaptop({ laptopViews: 10 });
+      const member = await makeMember();
+
+      expect((await itemService.getItem(member.id, laptop.id)).laptopViews).toBe(11);
+      expect((await itemService.getItem(member.id, laptop.id)).laptopViews).toBe(11);
+      expect((await itemService.getItem(null, laptop.id)).laptopViews).toBe(11);
+    });
+
+    it("answers 404 for a hidden, missing or malformed id", async () => {
+      const hidden = await makeLaptop({ laptopStatus: LaptopStatus.PAUSE });
+      await expect(itemService.getItem(null, hidden.id)).rejects.toMatchObject({ code: 404 });
+      await expect(itemService.getItem(null, "64f1a2b3c4d5e6f7a8b9c0d1")).rejects.toMatchObject({ code: 404 });
+      await expect(itemService.getItem(null, "nope")).rejects.toMatchObject({ code: 404 });
+    });
+  });
+
   describe("createNewItem", () => {
-    it("should create and return a new laptop", async () => {
-      (ItemModel.create as jest.Mock).mockResolvedValue(mockLaptop);
+    const input = {
+      laptopName: "MacBook Pro",
+      laptopBrand: "APPLE",
+      laptopCategory: "BUSINESS",
+      laptopPrice: 2000,
+      laptopRam: 16,
+      laptopStorage: 512,
+      laptopCondition: "NEW",
+      laptopCpu: "M3",
+      laptopDisplaySize: 14,
+      laptopLeftCount: 5,
+      laptopDesc: "Great laptop",
+      laptopImages: [],
+    } as never;
 
-      const input = {
-        laptopName: "MacBook Pro",
-        laptopBrand: "APPLE" as any,
-        laptopCategory: "BUSINESS" as any,
-        laptopPrice: 2000,
-        laptopRam: 16 as any,
-        laptopStorage: 512 as any,
-        laptopCondition: "NEW" as any,
-        laptopCpu: "M3",
-        laptopDisplaySize: 14,
-        laptopLeftCount: 5,
-        laptopDesc: "Great laptop",
-        laptopImages: [],
-      };
-
+    it("creates and returns a new laptop", async () => {
       const result = await itemService.createNewItem(input);
       expect(result.laptopName).toBe("MacBook Pro");
       expect(result.laptopPrice).toBe(2000);
+      expect(result.laptopStatus).toBe(LaptopStatus.PAUSE);
     });
 
-    it("should throw error when create fails", async () => {
-      (ItemModel.create as jest.Mock).mockRejectedValue(new Error("DB error"));
-
-      await expect(
-        itemService.createNewItem({} as any)
-      ).rejects.toThrow(Errors);
+    it("throws for a duplicate or an incomplete laptop", async () => {
+      await itemService.createNewItem(input);
+      await expect(itemService.createNewItem(input)).rejects.toThrow(Errors);
+      await expect(itemService.createNewItem({} as never)).rejects.toThrow(Errors);
     });
   });
 
-  // ── getAllProducts ─────────────────────────────────
   describe("getAllProducts", () => {
-    it("should return all laptops", async () => {
-      (ItemModel.find as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue([mockLaptop, mockLaptop]),
-      });
+    it("lists every laptop except deleted ones, unless asked for", async () => {
+      await makeLaptop();
+      await makeLaptop({ laptopStatus: LaptopStatus.PAUSE });
+      await makeLaptop({ laptopStatus: LaptopStatus.DELETE });
 
-      const result = await itemService.getAllProducts();
-      expect(result).toHaveLength(2);
-    });
-
-    it("should return empty array when no products", async () => {
-      (ItemModel.find as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue([]),
-      });
-
-      const result = await itemService.getAllProducts();
-      expect(result).toHaveLength(0);
+      expect(await itemService.getAllProducts()).toHaveLength(2);
+      expect(await itemService.getAllProducts(LaptopStatus.DELETE)).toHaveLength(1);
+      expect(await itemService.countByStatus()).toEqual({ PROCESS: 1, PAUSE: 1, DELETE: 1 });
     });
   });
 });

@@ -1,0 +1,327 @@
+// LaptopSeoul database schema (PostgreSQL).
+//
+// - Every table's primary key is `id`: a 24-character hex string in the same
+//   format as a MongoDB ObjectId, so links and ids keep their old shape and
+//   data copied from MongoDB can keep its ids. The API also returns it as `_id`
+//   (see src/libs/prisma.ts), which is what the frontend and admin views read.
+// - Table names are plural snake_case; column names match the API fields.
+// - Times are stored with their time zone (timestamptz), so they read back the
+//   same whatever time zone the server or database runs in.
+//
+// After changing this file run:  npx prisma migrate dev --name <change>
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Every `id` defaults to generate_object_id(), a SQL function created by the
+// first migration: 24 hex characters like an ObjectId (8 for the creation
+// time in seconds, then 16 random ones).
+
+/**
+ * ------------------------------------------------------------------ enums
+ */
+
+enum MemberType {
+  USER
+  SHOP
+}
+
+enum MemberStatus {
+  ACTIVE
+  BLOCK
+  DELETE
+}
+
+enum LaptopStatus {
+  PAUSE
+  PROCESS
+  DELETE
+}
+
+enum LaptopBrand {
+  APPLE
+  DELL
+  HP
+  LENOVO
+  ASUS
+  ACER
+  MSI
+  SAMSUNG
+  MICROSOFT
+  HUAWEI
+  LG
+}
+
+enum LaptopCategory {
+  GAMING
+  BUSINESS
+  ULTRABOOK
+  WORKSTATION
+  BUDGET
+  CHROMEBOOK
+  OTHER
+}
+
+enum LaptopCondition {
+  NEW
+  REFURBISHED
+  USED
+}
+
+enum OrderStatus {
+  PAUSE
+  PROCESS
+  FINISH
+  DELETE
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  TOSS_DIRECT
+  STORE_PICKUP
+}
+
+enum PaymentStatus {
+  AWAITING_DEPOSIT
+  PAY_AT_STORE
+  PAID
+  CANCELLED
+}
+
+enum FulfillmentType {
+  DELIVERY
+  PICKUP
+}
+
+enum Currency {
+  KRW
+  USD
+}
+
+enum InquiryStatus {
+  NEW
+  DONE
+}
+
+enum InquiryTopic {
+  ORDER
+  PRODUCT
+  PAYMENT
+  STORE
+  OTHER
+}
+
+enum Lang {
+  ko
+  en
+}
+
+enum ViewGroup {
+  LAPTOP
+}
+
+/**
+ * ----------------------------------------------------------------- models
+ */
+
+model Member {
+  id             String       @id @default(dbgenerated("generate_object_id()")) @db.VarChar(24)
+  memberType     MemberType
+  memberStatus   MemberStatus @default(ACTIVE)
+  memberNick     String       @unique
+  memberPhone    String       @unique
+  /// bcrypt hash. Left out of every query unless asked for (see src/libs/prisma.ts).
+  memberPassword String
+  memberImage    String?
+  memberPoints   Int          @default(0)
+  memberAddress  String       @default("")
+  memberDesc     String       @default("")
+  /// Saved addresses: [{ label, street, city, isDefault }]
+  address        Json         @default("[]")
+  /// Set only on rows made by `npm run seed`, so they can be removed again.
+  seedTag        String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  orders    Order[]
+  reviews   Review[]
+  wishlist  Wishlist[]
+  views     View[]
+  inquiries Inquiry[]
+
+  @@index([memberType, memberStatus])
+  @@index([memberPoints])
+  @@map("members")
+}
+
+model Laptop {
+  id                String          @id @default(dbgenerated("generate_object_id()")) @db.VarChar(24)
+  laptopStatus      LaptopStatus    @default(PAUSE)
+  laptopBrand       LaptopBrand
+  laptopCategory    LaptopCategory
+  laptopName        String
+  /// USD, as entered in the admin form. Orders charge it in KRW (see store.config.ts).
+  laptopPrice       Float
+  laptopLeftCount   Int
+  /// GB: 4, 8, 16, 32 or 64
+  laptopRam         Int             @default(8)
+  /// GB: 128, 256, 512, 1000 or 2000
+  laptopStorage     Int             @default(256)
+  laptopCondition   LaptopCondition @default(NEW)
+  laptopDesc        String          @default("")
+  laptopImages      String[]        @default([])
+  laptopCpu         String
+  laptopGpu         String?
+  laptopDisplaySize Float
+  laptopViews       Int             @default(0)
+  seedTag           String?
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+
+  orderItems OrderItem[]
+  reviews    Review[]
+  wishlist   Wishlist[]
+
+  @@unique([laptopName, laptopBrand, laptopRam, laptopStorage])
+  @@index([laptopStatus, createdAt(sort: Desc)])
+  @@map("laptops")
+}
+
+model Order {
+  id               String          @id @default(dbgenerated("generate_object_id()")) @db.VarChar(24)
+  /// LS-YYMMDD-NNNN. Empty only for orders copied from before order codes existed.
+  orderCode        String?         @unique
+  orderCurrency    Currency        @default(USD)
+  orderTotal       Float
+  orderDelivery    Float
+  orderStatus      OrderStatus     @default(PAUSE)
+  paymentMethod    PaymentMethod   @default(BANK_TRANSFER)
+  paymentStatus    PaymentStatus   @default(AWAITING_DEPOSIT)
+  fulfillmentType  FulfillmentType @default(DELIVERY)
+  pickupBranch     String          @default("")
+  pickupSchedule   String          @default("")
+  customerName     String          @default("")
+  customerPhone    String          @default("")
+  shippingAddress  String          @default("")
+  depositorName    String          @default("")
+  cashReceiptPhone String          @default("")
+  orderNote        String          @default("")
+  /// One entry per status change: [{ orderStatus, paymentStatus, actor, at }]
+  statusHistory    Json            @default("[]")
+  memberId         String          @db.VarChar(24)
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @db.Timestamptz(3)
+
+  member     Member      @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  orderItems OrderItem[]
+
+  @@index([memberId, orderStatus])
+  @@index([orderStatus, paymentStatus, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           String   @id @default(dbgenerated("generate_object_id()")) @db.VarChar(24)
+  itemQuantity Int
+  /// Unit price charged, in the order's currency.
+  itemPrice    Float
+  orderId      String   @db.VarChar(24)
+  itemId       String   @db.VarChar(24)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  laptop Laptop @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([itemId])
+  @@map("order_items")
+}
+
+model Review {
+  id               String   @id @default(dbgenerated("generate_object_id()")) @db.VarChar(24)
+  itemId           String   @db.VarChar(24)
+  memberId         String   @db.VarChar(24)
+  /// 1 to 5
+  rating           Int
+  comment          String   @db.VarChar(1000)
+  verifiedPurchase Boolean  @default(false)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  laptop Laptop @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, memberId])
+  @@index([memberId])
+  @@map("reviews")
+}
+
+model Wishlist {
+  id        String   @id @default(dbgenerated("generate_object_id()")) @db.VarChar(24)
+  memberId  String   @db.VarChar(24)
+  itemId    String   @db.VarChar(24)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  laptop Laptop @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, itemId])
+  @@map("wishlists")
+}
+
+/// One row per member per thing they looked at, so a laptop's view count goes up once per member.
+model View {
+  id        String    @id @default(dbgenerated("generate_object_id()")) @db.VarChar(24)
+  viewGroup ViewGroup
+  memberId  String    @db.VarChar(24)
+  viewRefId String    @db.VarChar(24)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, viewGroup, viewRefId])
+  @@map("views")
+}
+
+/// A message sent from the Help page's contact form.
+model Inquiry {
+  id        String        @id @default(dbgenerated("generate_object_id()")) @db.VarChar(24)
+  name      String        @db.VarChar(60)
+  email     String        @default("") @db.VarChar(120)
+  phone     String        @default("") @db.VarChar(20)
+  topic     InquiryTopic  @default(OTHER)
+  orderCode String        @default("") @db.VarChar(20)
+  message   String        @db.VarChar(2000)
+  lang      Lang          @default(ko)
+  memberId  String?       @db.VarChar(24)
+  status    InquiryStatus @default(NEW)
+  adminNote String        @default("") @db.VarChar(1000)
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @db.Timestamptz(3)
+
+  member Member? @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@map("inquiries")
+}
+
+/// Admin login sessions, used by connect-pg-simple (its standard table layout).
+model Session {
+  sid    String   @id @db.VarChar
+  sess   Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "IDX_session_expire")
+  @@map("session")
+}

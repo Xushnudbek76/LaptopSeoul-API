@@ -1,0 +1,120 @@
+<%- include('includes/header') %>
+<link rel="stylesheet" type="text/css" href="/css/users.css" />
+<%
+  const topicLabel = {
+    ORDER: 'Order · 주문',
+    PRODUCT: 'Product · 제품',
+    PAYMENT: 'Payment · 결제',
+    STORE: 'Store visit · 매장',
+    OTHER: 'Other · 기타',
+  };
+  const when = (d) => new Date(d).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+  const total = (counts.NEW || 0) + (counts.DONE || 0);
+%>
+
+<body class="page-body">
+  <nav class="navbar">
+    <div class="navbar-brand"><span style="color:var(--accent)">LAPTOP</span>SEOUL</div>
+    <button class="hamburger" onclick="toggleMenu()" aria-label="Menu">
+      <span></span><span></span><span></span>
+    </button>
+    <ul class="navbar-links" id="navbar-links">
+      <li><a href="/admin">Home</a></li>
+      <li><a href="/admin/item/all">Laptops</a></li>
+      <li><a href="/admin/order/all">Orders</a></li>
+      <li><a href="/admin/user/all">Users</a></li>
+      <li><a href="/admin/inquiry/all" class="active">Inquiries</a></li>
+      <li class="logout-link" onclick="return confirm('Logout?')"><a href="/admin/logout">Logout</a></li>
+    </ul>
+  </nav>
+
+  <div class="page-wrapper">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Customer inquiries · 고객 문의</span>
+        <nav class="status-filter" aria-label="Filter inquiries">
+          <a href="/admin/inquiry/all" class="<%= statusFilter === '' ? 'is-on' : '' %>">All · 전체 <b><%= total %></b></a>
+          <a href="/admin/inquiry/all?status=NEW" class="<%= statusFilter === 'NEW' ? 'is-on' : '' %>">New · 미처리 <b><%= counts.NEW || 0 %></b></a>
+          <a href="/admin/inquiry/all?status=DONE" class="<%= statusFilter === 'DONE' ? 'is-on' : '' %>">Handled · 처리 완료 <b><%= counts.DONE || 0 %></b></a>
+        </nav>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Received · 접수</th>
+              <th>From · 보낸 사람</th>
+              <th>Topic · 유형</th>
+              <th>Message · 내용</th>
+              <th>Note · 메모</th>
+              <th>Status · 상태</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% if (inquiries.length === 0) { %>
+              <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">No inquiries · 문의가 없습니다.</td></tr>
+            <% } %>
+            <% inquiries.forEach((item) => { const done = item.status === 'DONE'; %>
+            <tr style="<%= done ? 'opacity:0.6;' : '' %>">
+              <td style="font-size:0.78rem;font-family:var(--font-mono);white-space:nowrap;"><%= when(item.createdAt) %>
+                <div style="color:var(--text-muted);"><%= item.lang === 'en' ? 'EN' : 'KO' %></div>
+              </td>
+              <td style="font-size:0.82rem;">
+                <div style="font-weight:600;"><%= item.name %></div>
+                <% if (item.email) { %><div><a href="mailto:<%= item.email %>" style="text-decoration:underline;"><%= item.email %></a></div><% } %>
+                <% if (item.phone) { %><div style="font-family:var(--font-mono);"><a href="tel:<%= item.phone %>"><%= item.phone %></a></div><% } %>
+                <% if (item.member) { %><div style="color:var(--text-muted);">Member · 회원: <%= item.member.memberNick %></div><% } %>
+              </td>
+              <td style="font-size:0.8rem;white-space:nowrap;">
+                <%= topicLabel[item.topic] || item.topic %>
+                <% if (item.orderCode) { %>
+                  <div><a href="/admin/order/all?q=<%= encodeURIComponent(item.orderCode) %>" style="font-family:var(--font-mono);color:var(--accent);text-decoration:underline;"><%= item.orderCode %></a></div>
+                <% } %>
+              </td>
+              <td style="font-size:0.85rem;max-width:420px;white-space:pre-wrap;word-break:break-word;"><%= item.message %></td>
+              <td style="min-width:180px;">
+                <textarea class="inquiry-note" data-id="<%= item._id %>" maxlength="1000" rows="2" placeholder="Internal note · 내부 메모" style="width:100%;min-height:60px;font-size:0.8rem;"><%= item.adminNote %></textarea>
+              </td>
+              <td>
+                <button type="button" class="btn btn-sm <%= done ? 'btn-ghost' : 'btn-primary' %> inquiry-status" data-id="<%= item._id %>" data-next="<%= done ? 'NEW' : 'DONE' %>">
+                  <%= done ? 'Reopen · 다시 열기' : 'Mark handled · 처리 완료' %>
+                </button>
+              </td>
+            </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</body>
+
+<script>
+  function toggleMenu() {
+    document.getElementById('navbar-links').classList.toggle('open');
+  }
+  $(function () {
+    $('.inquiry-status').on('click', function () {
+      const $btn = $(this).prop('disabled', true);
+      axios
+        .post('/admin/inquiry/update', { id: $btn.data('id'), status: $btn.data('next') })
+        .then(() => window.location.reload())
+        .catch((error) => {
+          console.log(error);
+          alert('Update failed · 변경에 실패했습니다.');
+          $btn.prop('disabled', false);
+        });
+    });
+    $('.inquiry-note').on('change', function () {
+      const $note = $(this);
+      axios
+        .post('/admin/inquiry/update', { id: $note.data('id'), adminNote: $note.val() })
+        .then(() => $note.css('border-color', 'var(--success)'))
+        .catch((error) => {
+          console.log(error);
+          alert('Could not save the note · 메모 저장에 실패했습니다.');
+        });
+    });
+  });
+</script>
+<%- include('includes/footer') %>

@@ -1,0 +1,195 @@
+<%- include('includes/header') %>
+<link rel="stylesheet" type="text/css" href="/css/items.css" />
+
+<%
+  const opt = (value, current) => String(value) === String(current) ? 'selected' : '';
+  const brands = ["APPLE","DELL","HP","LENOVO","ASUS","ACER","MSI","SAMSUNG","MICROSOFT","HUAWEI","LG"];
+  const categories = ["GAMING","BUSINESS","ULTRABOOK","WORKSTATION","BUDGET","CHROMEBOOK","OTHER"];
+  const conditions = [["NEW","New · 새 제품"],["REFURBISHED","Refurbished · 리퍼"],["USED","Used · 중고"]];
+  const statuses = [["PROCESS","On sale · 판매중"],["PAUSE","Hidden · 숨김"],["DELETE","Deleted · 삭제"]];
+  const rams = [4,8,16,32,64];
+  const storages = [[128,"128 GB"],[256,"256 GB"],[512,"512 GB"],[1000,"1 TB"],[2000,"2 TB"]];
+  const images = laptop.laptopImages || [];
+%>
+
+<body class="page-body">
+  <nav class="navbar">
+    <div class="navbar-brand"><span style="color:var(--accent)">LAPTOP</span>SEOUL</div>
+    <button class="hamburger" onclick="toggleMenu()" aria-label="Menu">
+      <span></span><span></span><span></span>
+    </button>
+    <ul class="navbar-links" id="navbar-links">
+      <li><a href="/admin">Home</a></li>
+      <li><a href="/admin/item/all" class="active">Laptops</a></li>
+      <li><a href="/admin/order/all">Orders</a></li>
+      <li><a href="/admin/user/all">Users</a></li>
+      <li><a href="/admin/inquiry/all">Inquiries</a></li>
+      <li class="logout-link" onclick="return confirm('Logout?')"><a href="/admin/logout">Logout</a></li>
+    </ul>
+  </nav>
+
+  <div class="page-wrapper" style="display:flex; flex-direction:column; gap:1.5rem;">
+    <a href="/admin/item/all" class="btn btn-ghost btn-sm" style="align-self:flex-start;"><i class="fa fa-arrow-left"></i> Back · 목록으로</a>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Edit laptop · 노트북 수정</span>
+        <span class="laptops-count"><%= laptop.laptopName %></span>
+      </div>
+      <div class="panel-body">
+        <form action="/admin/item/edit/<%= laptop._id %>" method="POST" enctype="multipart/form-data" id="edit-form">
+          <div style="display:flex; flex-direction:column; gap:1.25rem;">
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="laptopName">Laptop name · 상품명</label>
+                <input id="laptopName" type="text" name="laptopName" value="<%= laptop.laptopName %>" maxlength="120" required />
+              </div>
+              <div class="form-group">
+                <label for="laptopStatus">Status · 상태</label>
+                <select id="laptopStatus" name="laptopStatus" required>
+                  <% statuses.forEach(([value, label]) => { %><option value="<%= value %>" <%= opt(value, laptop.laptopStatus) %>><%= label %></option><% }) %>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="laptopPrice">Price ($) · 가격</label>
+                <input id="laptopPrice" type="number" name="laptopPrice" min="1" max="100000" step="1" value="<%= laptop.laptopPrice %>" required />
+                <small style="color:var(--text-muted)" id="krw-preview" data-rate="<%= krwPerUsd %>"></small>
+              </div>
+              <div class="form-group">
+                <label for="laptopLeftCount">Stock · 재고</label>
+                <input id="laptopLeftCount" type="number" name="laptopLeftCount" min="0" max="9999" step="1" value="<%= laptop.laptopLeftCount %>" required />
+              </div>
+              <div class="form-group">
+                <label for="laptopDisplaySize">Display (inch) · 화면</label>
+                <input id="laptopDisplaySize" type="number" name="laptopDisplaySize" min="10" max="20" step="0.1" value="<%= laptop.laptopDisplaySize %>" required />
+              </div>
+            </div>
+
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="laptopBrand">Brand · 브랜드</label>
+                <select id="laptopBrand" name="laptopBrand" required>
+                  <% brands.forEach((value) => { %><option value="<%= value %>" <%= opt(value, laptop.laptopBrand) %>><%= value %></option><% }) %>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="laptopCategory">Category · 카테고리</label>
+                <select id="laptopCategory" name="laptopCategory" required>
+                  <% categories.forEach((value) => { %><option value="<%= value %>" <%= opt(value, laptop.laptopCategory) %>><%= value %></option><% }) %>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="laptopCondition">Condition · 상태</label>
+                <select id="laptopCondition" name="laptopCondition" required>
+                  <% conditions.forEach(([value, label]) => { %><option value="<%= value %>" <%= opt(value, laptop.laptopCondition) %>><%= label %></option><% }) %>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="laptopRam">RAM</label>
+                <select id="laptopRam" name="laptopRam" required>
+                  <% rams.forEach((value) => { %><option value="<%= value %>" <%= opt(value, laptop.laptopRam) %>><%= value %> GB</option><% }) %>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="laptopStorage">Storage · 저장 용량</label>
+                <select id="laptopStorage" name="laptopStorage" required>
+                  <% storages.forEach(([value, label]) => { %><option value="<%= value %>" <%= opt(value, laptop.laptopStorage) %>><%= label %></option><% }) %>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="laptopCpu">CPU</label>
+                <input id="laptopCpu" type="text" name="laptopCpu" value="<%= laptop.laptopCpu %>" maxlength="120" required />
+              </div>
+              <div class="form-group">
+                <label for="laptopGpu">GPU</label>
+                <input id="laptopGpu" type="text" name="laptopGpu" value="<%= laptop.laptopGpu || '' %>" maxlength="120" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="laptopDesc">Description · 설명</label>
+              <textarea id="laptopDesc" name="laptopDesc" maxlength="3000"><%= laptop.laptopDesc || '' %></textarea>
+            </div>
+
+            <div class="form-group">
+              <label>Photos · 사진 <span class="edit-count" id="photo-count"></span></label>
+              <div class="edit-photos">
+                <% images.forEach((image, index) => { %>
+                <div class="edit-photo">
+                  <% if (index === 0) { %><span class="edit-photo__badge">Main · 대표</span><% } %>
+                  <img src="<%= imageUrl(image) %>" alt="Photo <%= index + 1 %>" onerror="this.onerror=null;this.src='/img/no-photo.svg'" />
+                  <label>
+                    <input type="checkbox" name="keepImages" value="<%= image %>" checked class="keep-image" />
+                    Keep · 유지
+                  </label>
+                </div>
+                <% }) %>
+              </div>
+              <label for="new-images" style="margin-top:0.75rem;">Add photos · 사진 추가 (JPG/PNG)</label>
+              <input id="new-images" type="file" name="laptopImages" accept="image/jpeg,image/png" multiple />
+              <p class="edit-hint">
+                Untick a photo to remove it. New photos are added after the kept ones. 1–<%= maxImages %> photos in total.<br />
+                체크를 해제하면 사진이 삭제됩니다. 새 사진은 남은 사진 뒤에 추가됩니다. 총 1~<%= maxImages %>장.
+              </p>
+            </div>
+
+            <div class="form-actions">
+              <a href="/admin/item/all" class="btn btn-danger">Cancel · 취소</a>
+              <button type="submit" class="btn btn-primary"><i class="fa fa-check"></i> Save · 저장</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</body>
+
+<script src="/js/main.js"></script>
+<script>
+  (function () {
+    const max = <%= maxImages %>;
+    const form = document.getElementById("edit-form");
+    const files = document.getElementById("new-images");
+    const count = document.getElementById("photo-count");
+    const price = document.getElementById("laptopPrice");
+    const krw = document.getElementById("krw-preview");
+
+    function total() {
+      const kept = document.querySelectorAll(".keep-image:checked").length;
+      return kept + (files.files ? files.files.length : 0);
+    }
+    function refresh() {
+      const n = total();
+      count.textContent = "(" + n + "/" + max + ")";
+      count.classList.toggle("is-bad", n < 1 || n > max);
+      document.querySelectorAll(".keep-image").forEach(function (box) {
+        box.closest(".edit-photo").classList.toggle("is-removed", !box.checked);
+      });
+      const usd = Number(price.value);
+      const rate = Number(krw.dataset.rate);
+      krw.textContent = usd > 0 ? "≈ ₩" + (Math.round((usd * rate) / 1000) * 1000).toLocaleString("ko-KR") : "";
+    }
+    document.querySelectorAll(".keep-image").forEach(function (box) { box.addEventListener("change", refresh); });
+    files.addEventListener("change", refresh);
+    price.addEventListener("input", refresh);
+    form.addEventListener("submit", function (event) {
+      const n = total();
+      if (n < 1 || n > max) {
+        event.preventDefault();
+        alert("A laptop needs 1 to " + max + " photos.\n사진은 1~" + max + "장이어야 합니다.");
+      }
+    });
+    refresh();
+  })();
+</script>
+<%- include('includes/footer') %>

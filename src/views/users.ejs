@@ -1,77 +1,119 @@
 <%- include('includes/header') %>
 <link rel="stylesheet" type="text/css" href="/css/users.css" />
-
+<%
+  const statusLabel = { ACTIVE: 'Active · 정상', BLOCK: 'Blocked · 차단', DELETE: 'Deleted · 탈퇴' };
+  const statusBadge = { ACTIVE: 'badge-active', BLOCK: 'badge-block', DELETE: 'badge-pause' };
+  const tabs = [['', 'All · 전체', counts.ALL], ['ACTIVE', 'Active · 정상', counts.ACTIVE], ['BLOCK', 'Blocked · 차단', counts.BLOCK], ['DELETE', 'Deleted · 탈퇴', counts.DELETE]];
+  const link = (params) => {
+    const merged = Object.assign({ status, q, page: 1 }, params);
+    const parts = [];
+    if (merged.status) parts.push('status=' + merged.status);
+    if (merged.q) parts.push('q=' + encodeURIComponent(merged.q));
+    if (merged.page > 1) parts.push('page=' + merged.page);
+    return '/admin/user/all' + (parts.length ? '?' + parts.join('&') : '');
+  };
+  const photo = (u) => !u.memberImage ? '' : /^https?:\/\//.test(u.memberImage) ? u.memberImage : '/' + u.memberImage;
+  const day = (d) => d ? new Date(d).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-';
+%>
 
 <body class="page-body">
   <nav class="navbar">
-    <div class="navbar-brand"><span style="color:var(--accent)">X</span>LAPTOP</div>
+    <div class="navbar-brand"><span style="color:var(--accent)">LAPTOP</span>SEOUL</div>
     <button class="hamburger" onclick="toggleMenu()" aria-label="Menu">
       <span></span><span></span><span></span>
     </button>
     <ul class="navbar-links" id="navbar-links">
-      <% if (!member) { %>
-        <li><a href="/admin">Home</a></li>
-        <li><a href="/admin/signup">Signup</a></li>
-        <li><a href="/admin/login">Login</a></li>
-      <% } else { %>
-        <li><a href="/admin">Home</a></li>
-        <li><a href="/admin/item/all">Laptops</a></li>
-        <li><a href="/admin/user/all" class="active">Users</a></li>
-        <li class="logout-link" onclick="return confirm('Logout?')"><a href="/admin/logout">Logout</a></li>
-      <% } %>
+      <li><a href="/admin">Home</a></li>
+      <li><a href="/admin/item/all">Laptops</a></li>
+      <li><a href="/admin/order/all">Orders</a></li>
+      <li><a href="/admin/user/all" class="active">Users</a></li>
+      <li><a href="/admin/inquiry/all">Inquiries</a></li>
+      <li class="logout-link" onclick="return confirm('Logout?')"><a href="/admin/logout">Logout</a></li>
     </ul>
   </nav>
 
   <div class="page-wrapper">
-    <% if (!member) { %>
-      <div class="empty-state">
-        <i class="fa fa-lock"></i>
-        <h3>Access Restricted</h3>
-        <p>Please <a href="/admin/login" style="color:var(--accent)">login</a> to manage users.</p>
-      </div>
-    <% } else { %>
-      <div class="panel">
-        <div class="panel-header">
-          <div style="display:flex; align-items:center; gap:0.75rem;">
-            <span class="panel-title">All Users</span>
-            <span class="users-count"><%= users.length %> total</span>
-          </div>
+    <div class="panel">
+      <div class="panel-header">
+        <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+          <span class="panel-title">Users · 회원 관리</span>
+          <span class="users-count"><%= total %> <%= q ? 'found' : 'total' %></span>
         </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>User</th>
-                <th>Phone</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <% users.map((e, i) => { %>
-              <tr>
-                <td><%= i + 1 %></td>
-                <td>
-                  <div class="member-nick-cell">
-                    <div class="member-avatar"><%= e.memberNick.charAt(0) %></div>
-                    <%= e.memberNick %>
-                  </div>
-                </td>
-                <td><span style="font-family:var(--font-mono);font-size:0.82rem;"><%= e.memberPhone %></span></td>
-                <td>
-                  <select class="spec-select member-status" id="<%= e._id %>">
-                    <option value="ACTIVE" <%= e.memberStatus === "ACTIVE" ? 'selected' : '' %>>ACTIVE</option>
-                    <option value="BLOCK"  <%= e.memberStatus === "BLOCK"  ? 'selected' : '' %>>BLOCK</option>
-                    <option value="DELETE" <%= e.memberStatus === "DELETE" ? 'selected' : '' %>>DELETE</option>
+        <form class="order-search" method="GET" action="/admin/user/all" role="search">
+          <% if (status) { %><input type="hidden" name="status" value="<%= status %>" /><% } %>
+          <input type="search" name="q" value="<%= q %>" placeholder="Nickname or phone · 닉네임 또는 전화번호" aria-label="Search users" />
+          <button class="btn btn-primary btn-sm" type="submit"><i class="fa fa-search"></i> Search · 검색</button>
+          <% if (q) { %><a class="btn btn-ghost btn-sm" href="<%= link({ q: '' }) %>">Clear · 초기화</a><% } %>
+        </form>
+      </div>
+      <nav class="status-filter order-tabs" aria-label="Filter users">
+        <% tabs.forEach(([value, label, n]) => { %>
+          <a href="<%= link({ status: value }) %>" class="<%= status === value ? 'is-on' : '' %>"><%= label %> <b><%= n || 0 %></b></a>
+        <% }) %>
+      </nav>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>User · 회원</th>
+              <th>Phone · 전화</th>
+              <th>Type · 구분</th>
+              <th>Points · 포인트</th>
+              <th>Joined · 가입일</th>
+              <th>Orders · 주문</th>
+              <th>Spent · 구매액</th>
+              <th>Status · 상태</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% if (users.length === 0) { %>
+              <tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:2rem;"><%= q || status ? 'No matching users · 조건에 맞는 회원이 없습니다.' : 'No users yet · 아직 회원이 없습니다.' %></td></tr>
+            <% } %>
+            <% users.forEach((u) => { const stats = u.orderStats || {}; const shop = u.memberType === 'SHOP'; %>
+            <tr>
+              <td>
+                <a class="member-nick-cell" href="/admin/user/<%= u._id %>" style="text-decoration:underline;">
+                  <% if (photo(u)) { %>
+                    <img class="member-avatar" src="<%= photo(u) %>" alt="" style="object-fit:cover;" onerror="this.onerror=null;this.src='/img/no-photo.svg'" />
+                  <% } else { %>
+                    <div class="member-avatar"><%= u.memberNick.charAt(0).toUpperCase() %></div>
+                  <% } %>
+                  <%= u.memberNick %>
+                </a>
+              </td>
+              <td><span style="font-family:var(--font-mono);font-size:0.82rem;"><%= u.memberPhone %></span></td>
+              <td><span class="badge <%= shop ? 'badge-pause' : 'badge-active' %>"><%= shop ? 'Admin · 관리자' : 'Customer · 고객' %></span></td>
+              <td style="font-family:var(--font-mono);"><%= (u.memberPoints || 0).toLocaleString('ko-KR') %>P</td>
+              <td style="font-size:0.8rem;font-family:var(--font-mono);white-space:nowrap;"><%= day(u.createdAt) %></td>
+              <td style="font-family:var(--font-mono);"><%= stats.count || 0 %></td>
+              <td style="font-family:var(--font-mono);white-space:nowrap;">
+                ₩<%= (stats.spentKrw || 0).toLocaleString('ko-KR') %>
+                <% if (stats.spentUsd) { %><div style="font-size:0.72rem;color:var(--text-muted);">+ $<%= stats.spentUsd.toLocaleString('en-US') %> (old orders)</div><% } %>
+              </td>
+              <td>
+                <% if (shop) { %>
+                  <span class="badge badge-active"><%= statusLabel[u.memberStatus] %></span>
+                <% } else { %>
+                  <select class="spec-select member-status" data-id="<%= u._id %>" data-nick="<%= u.memberNick %>" data-current="<%= u.memberStatus %>" aria-label="Status of <%= u.memberNick %>">
+                    <% Object.keys(statusLabel).forEach((key) => { %>
+                      <option value="<%= key %>" <%= u.memberStatus === key ? 'selected' : '' %>><%= statusLabel[key] %></option>
+                    <% }) %>
                   </select>
-                </td>
-              </tr>
-              <% }) %>
-            </tbody>
-          </table>
-        </div>
+                <% } %>
+              </td>
+            </tr>
+            <% }) %>
+          </tbody>
+        </table>
       </div>
-    <% } %>
+      <% if (pages > 1) { %>
+      <nav class="order-pager" aria-label="Pages">
+        <% if (page > 1) { %><a class="btn btn-ghost btn-sm" href="<%= link({ page: page - 1 }) %>">← Prev · 이전</a><% } %>
+        <span><%= page %> / <%= pages %></span>
+        <% if (page < pages) { %><a class="btn btn-ghost btn-sm" href="<%= link({ page: page + 1 }) %>">Next · 다음 →</a><% } %>
+      </nav>
+      <% } %>
+    </div>
   </div>
 </body>
 

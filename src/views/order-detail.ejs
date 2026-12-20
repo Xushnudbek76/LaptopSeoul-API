@@ -1,0 +1,168 @@
+<%- include('includes/header') %>
+<link rel="stylesheet" type="text/css" href="/css/users.css" />
+<%
+  const money = (amount) => order.orderCurrency === 'KRW'
+    ? '₩' + Number(amount || 0).toLocaleString('ko-KR')
+    : '$' + Number(amount || 0).toLocaleString('en-US');
+  const methodLabel = {
+    BANK_TRANSFER: 'Bank transfer · 무통장 입금',
+    TOSS_DIRECT: 'Toss / KakaoPay transfer · 송금',
+    STORE_PICKUP: 'Pay at store · 매장 결제',
+  };
+  const paymentLabel = {
+    AWAITING_DEPOSIT: 'Awaiting deposit · 입금 확인 중',
+    PAY_AT_STORE: 'Pay at store · 매장 결제 예정',
+    PAID: 'Paid · 결제 완료',
+    CANCELLED: 'Cancelled · 취소',
+  };
+  const statusLabel = {
+    PAUSE: 'Pending · 대기',
+    PROCESS: 'Preparing · 준비 중',
+    FINISH: 'Completed · 완료',
+    DELETE: 'Cancelled · 취소',
+  };
+  const badge = { PAUSE: 'badge-pause', PROCESS: 'badge-active', FINISH: 'badge-active', DELETE: 'badge-block' };
+  const when = (d) => d ? new Date(d).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-';
+  const code = order.orderCode || ('#' + String(order._id).slice(-8).toUpperCase());
+  const closed = order.orderStatus === 'DELETE';
+  const needsDeposit = order.paymentStatus === 'AWAITING_DEPOSIT' && order.orderStatus === 'PAUSE';
+  const history = (order.statusHistory && order.statusHistory.length)
+    ? order.statusHistory
+    // Orders placed before status history existed: show when it was placed and where it is now.
+    : [{ orderStatus: 'PAUSE', actor: 'customer', at: order.createdAt }].concat(
+        order.orderStatus !== 'PAUSE' ? [{ orderStatus: order.orderStatus, paymentStatus: order.paymentStatus, at: order.updatedAt }] : []);
+  const subtotal = (order.orderItems || []).reduce((sum, line) => sum + line.itemPrice * line.itemQuantity, 0);
+%>
+
+<body class="page-body">
+  <nav class="navbar">
+    <div class="navbar-brand"><span style="color:var(--accent)">LAPTOP</span>SEOUL</div>
+    <button class="hamburger" onclick="toggleMenu()" aria-label="Menu">
+      <span></span><span></span><span></span>
+    </button>
+    <ul class="navbar-links" id="navbar-links">
+      <li><a href="/admin">Home</a></li>
+      <li><a href="/admin/item/all">Laptops</a></li>
+      <li><a href="/admin/order/all" class="active">Orders</a></li>
+      <li><a href="/admin/user/all">Users</a></li>
+      <li><a href="/admin/inquiry/all">Inquiries</a></li>
+      <li class="logout-link" onclick="return confirm('Logout?')"><a href="/admin/logout">Logout</a></li>
+    </ul>
+  </nav>
+
+  <div class="page-wrapper" style="display:flex; flex-direction:column; gap:1.5rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
+      <a href="/admin/order/all" class="btn btn-ghost btn-sm"><i class="fa fa-arrow-left"></i> Orders · 주문 목록</a>
+      <div style="display:flex; gap:0.5rem; align-items:center;">
+        <span class="badge <%= badge[order.orderStatus] %>"><%= statusLabel[order.orderStatus] %></span>
+        <span class="badge <%= order.paymentStatus === 'PAID' ? 'badge-active' : order.paymentStatus === 'CANCELLED' ? 'badge-block' : 'badge-pause' %>"><%= paymentLabel[order.paymentStatus] %></span>
+      </div>
+    </div>
+
+    <div class="detail-grid">
+      <div style="display:flex; flex-direction:column; gap:1.5rem; min-width:0;">
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Order · 주문</span>
+            <span style="font-family:var(--font-mono); color:var(--accent);"><%= code %></span>
+          </div>
+          <div class="panel-body">
+            <table class="detail-lines">
+              <thead><tr><th>Laptop · 상품</th><th>Price · 단가</th><th>Qty · 수량</th><th>Amount · 금액</th></tr></thead>
+              <tbody>
+                <% (order.orderItems || []).forEach((line) => {
+                     const laptop = (order.itemData || []).find((i) => String(i._id) === String(line.itemId)); %>
+                <tr>
+                  <td>
+                    <% if (laptop) { %><a href="/admin/item/edit/<%= laptop._id %>" style="text-decoration:underline;"><%= laptop.laptopName %></a>
+                    <div style="font-size:0.75rem;color:var(--text-muted);"><%= laptop.laptopBrand %> · <%= laptop.laptopRam %>GB · <%= laptop.laptopStorage >= 1000 ? (laptop.laptopStorage / 1000) + 'TB' : laptop.laptopStorage + 'GB' %></div>
+                    <% } else { %>Laptop (removed)<% } %>
+                  </td>
+                  <td><%= money(line.itemPrice) %></td>
+                  <td><%= line.itemQuantity %></td>
+                  <td><%= money(line.itemPrice * line.itemQuantity) %></td>
+                </tr>
+                <% }) %>
+              </tbody>
+              <tfoot>
+                <tr><td colspan="3">Subtotal · 상품 합계</td><td><%= money(subtotal) %></td></tr>
+                <tr><td colspan="3">Delivery · 배송비</td><td><%= order.orderDelivery ? money(order.orderDelivery) : 'Free · 무료' %></td></tr>
+                <tr class="is-total"><td colspan="3">Total · 총액</td><td><%= money(order.orderTotal) %></td></tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><span class="panel-title">Customer &amp; delivery · 고객 / 수령</span></div>
+          <div class="panel-body">
+            <dl class="detail-list">
+              <dt>Name · 이름</dt><dd><%= order.customerName || '-' %></dd>
+              <dt>Phone · 연락처</dt><dd><% if (order.customerPhone) { %><a href="tel:<%= order.customerPhone %>" style="text-decoration:underline;"><%= order.customerPhone %></a><% } else { %>-<% } %></dd>
+              <dt>Account · 회원</dt><dd><%= order.memberData ? order.memberData.memberNick + ' (' + (order.memberData.memberPhone || '-') + ')' : '-' %></dd>
+              <dt>Payment · 결제</dt><dd><%= methodLabel[order.paymentMethod] || 'Legacy order' %></dd>
+              <dt>Depositor · 입금자명</dt><dd><%= order.depositorName || '-' %></dd>
+              <dt>Cash receipt · 현금영수증</dt><dd><%= order.cashReceiptPhone || '-' %></dd>
+              <% if (order.fulfillmentType === 'PICKUP') { %>
+                <dt>Pickup · 매장 수령</dt><dd><%= branchNames[order.pickupBranch] || order.pickupBranch || '-' %></dd>
+                <dt>Visit time · 방문 일정</dt><dd><%= order.pickupSchedule || '-' %></dd>
+              <% } else { %>
+                <dt>Delivery · 배송지</dt><dd><%= order.shippingAddress || '-' %></dd>
+              <% } %>
+              <dt>Note · 요청사항</dt><dd><%= order.orderNote || '-' %></dd>
+              <dt>Placed · 주문일시</dt><dd><%= when(order.createdAt) %></dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:1.5rem; min-width:0;">
+        <div class="panel">
+          <div class="panel-header"><span class="panel-title">Actions · 처리</span></div>
+          <div class="panel-body detail-actions">
+            <% if (needsDeposit) { %>
+              <button type="button" class="btn btn-primary admin-confirm-deposit" data-id="<%= order._id %>" data-code="<%= order.orderCode %>" data-total="<%= money(order.orderTotal) %>" data-depositor="<%= order.depositorName %>">
+                Confirm deposit · 입금 확인
+              </button>
+            <% } %>
+            <label for="payment-status" style="font-size:0.78rem;color:var(--text-muted);">Payment status · 결제 상태</label>
+            <select id="payment-status" class="spec-select admin-payment-status" data-id="<%= order._id %>" data-current="<%= order.paymentStatus %>" <%= closed ? 'disabled' : '' %>>
+              <% Object.keys(paymentLabel).forEach((key) => { %>
+                <option value="<%= key %>" <%= order.paymentStatus === key ? 'selected' : '' %>><%= paymentLabel[key] %></option>
+              <% }) %>
+            </select>
+            <label for="order-status" style="font-size:0.78rem;color:var(--text-muted);">Order status · 주문 상태</label>
+            <select id="order-status" class="spec-select admin-order-status" data-id="<%= order._id %>" data-current="<%= order.orderStatus %>" <%= closed ? 'disabled' : '' %>>
+              <% Object.keys(statusLabel).forEach((key) => { %>
+                <option value="<%= key %>" <%= order.orderStatus === key ? 'selected' : '' %>><%= statusLabel[key] %></option>
+              <% }) %>
+            </select>
+            <% if (closed) { %><p style="font-size:0.8rem;color:var(--text-muted);">Cancelled orders are final; stock was returned. 취소된 주문은 변경할 수 없습니다.</p><% } %>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><span class="panel-title">History · 처리 이력</span></div>
+          <div class="panel-body">
+            <ol class="timeline">
+              <% history.forEach((event) => { %>
+              <li>
+                <strong><%= statusLabel[event.orderStatus] %></strong><% if (event.paymentStatus) { %> · <%= paymentLabel[event.paymentStatus] %><% } %>
+                <time><%= when(event.at) %><% if (event.actor) { %> · <%= event.actor === 'admin' ? 'Admin · 관리자' : 'Customer · 고객' %><% } %></time>
+              </li>
+              <% }) %>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+
+<script>
+  function toggleMenu() {
+    document.getElementById('navbar-links').classList.toggle('open');
+  }
+</script>
+<script src="/js/orders.js"></script>
+<%- include('includes/footer') %>

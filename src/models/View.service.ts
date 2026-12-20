@@ -1,28 +1,17 @@
-import Errors, { HttpCode, Message } from "../libs/Errors";
-import { View, ViewInput } from "../libs/types/view";
-import ViewModel from "../schema/View.model";
+import { prisma } from "@/libs/prisma";
+import { ViewInput } from "../libs/types/view";
 
 class ViewService {
-  private readonly viewModel;
-
-  constructor() {
-    this.viewModel = ViewModel;
-  }
-
-  public async checkViewExistence(input: ViewInput): Promise<View | null> {
-    return await this.viewModel
-      .findOne({ memberId: input.memberId, viewRefId: input.viewRefId })
-      .lean()
-      .exec() as View | null;
-  }
-
-  public async insertMemberView(input: ViewInput): Promise<View> {
-    try {
-      return await this.viewModel.create(input as any) as unknown as View;
-    } catch (error) {
-      console.log("Error, model: insertMemberView", error);
-      throw new Errors(HttpCode.OK, Message.CREATE_FAILED);
-    }
+  /**
+   * Records that a member looked at something. Returns true only the first
+   * time, so a laptop's view count goes up once per member.
+   */
+  public async recordView(input: ViewInput): Promise<boolean> {
+    const result = await prisma.view.createMany({
+      data: [{ memberId: input.memberId, viewRefId: input.viewRefId, viewGroup: input.viewGroup }],
+      skipDuplicates: true,
+    });
+    return result.count === 1;
   }
 }
 

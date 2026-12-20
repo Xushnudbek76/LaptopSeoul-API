@@ -5,14 +5,16 @@
 
 <body class="page-body">
   <nav class="navbar">
-    <div class="navbar-brand"><span style="color:var(--accent)">X</span>LAPTOP</div>
+    <div class="navbar-brand"><span style="color:var(--accent)">LAPTOP</span>SEOUL</div>
     <button class="hamburger" onclick="toggleMenu()" aria-label="Menu">
       <span></span><span></span><span></span>
     </button>
     <ul class="navbar-links" id="navbar-links">
       <li><a href="/admin">Home</a></li>
       <li><a href="/admin/item/all" class="active">Laptops</a></li>
+      <li><a href="/admin/order/all">Orders</a></li>
       <li><a href="/admin/user/all">Users</a></li>
+      <li><a href="/admin/inquiry/all">Inquiries</a></li>
       <li class="logout-link" onclick="return confirm('Logout?')"><a href="/admin/logout">Logout</a></li>
     </ul>
   </nav>
@@ -23,9 +25,16 @@
     <div class="panel">
       <div class="panel-header">
         <div style="display:flex; align-items:center; gap:0.75rem;">
-          <span class="panel-title">Laptop Inventory</span>
+          <span class="panel-title">Laptop Inventory · 재고 관리</span>
           <span class="laptops-count"><%= laptops.length %> items</span>
         </div>
+        <nav class="status-filter" aria-label="Filter by status">
+          <% const total = (counts.PROCESS || 0) + (counts.PAUSE || 0); %>
+          <a href="/admin/item/all" class="<%= statusFilter === '' ? 'is-on' : '' %>">All · 전체 <b><%= total %></b></a>
+          <a href="/admin/item/all?status=PROCESS" class="<%= statusFilter === 'PROCESS' ? 'is-on' : '' %>">On sale · 판매중 <b><%= counts.PROCESS || 0 %></b></a>
+          <a href="/admin/item/all?status=PAUSE" class="<%= statusFilter === 'PAUSE' ? 'is-on' : '' %>">Hidden · 숨김 <b><%= counts.PAUSE || 0 %></b></a>
+          <a href="/admin/item/all?status=DELETE" class="<%= statusFilter === 'DELETE' ? 'is-on' : '' %>">Deleted · 삭제됨 <b><%= counts.DELETE || 0 %></b></a>
+        </nav>
         <button class="btn btn-primary" id="add-btn">
           <i class="fa fa-plus"></i> Add Laptop
         </button>
@@ -35,6 +44,7 @@
           <thead>
             <tr>
               <th>#</th>
+              <th>Photo</th>
               <th>Name</th>
               <th>Brand</th>
               <th>Category</th>
@@ -43,25 +53,33 @@
               <th>Price</th>
               <th>Stock</th>
               <th>Status</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             <% laptops.map((value, index) => { %>
             <tr>
               <td><%= index + 1 %></td>
+              <td>
+                <img class="laptop-thumb" src="<%= imageUrl(value.laptopImages && value.laptopImages[0]) %>" alt="" loading="lazy" onerror="this.onerror=null;this.src='/img/no-photo.svg'" />
+                <span class="laptop-photo-count"><%= (value.laptopImages || []).length %>/5</span>
+              </td>
               <td><span class="laptop-name-cell"><%= value.laptopName %></span></td>
               <td><span class="laptop-brand"><%= value.laptopBrand %></span></td>
               <td style="font-size:0.82rem; color:var(--text-muted);"><%= value.laptopCategory %></td>
               <td style="font-family:var(--font-mono); font-size:0.82rem;"><%= value.laptopRam %>GB</td>
               <td style="font-family:var(--font-mono); font-size:0.82rem;"><%= value.laptopStorage >= 1000 ? (value.laptopStorage/1000)+'TB' : value.laptopStorage+'GB' %></td>
-              <td><span class="price-cell">$<%= value.laptopPrice.toLocaleString() %></span></td>
+              <td><span class="price-cell">$<%= value.laptopPrice.toLocaleString() %></span><div style="font-size:0.72rem;color:var(--text-muted);font-family:var(--font-mono);">≈ ₩<%= (Math.round(value.laptopPrice * krwPerUsd / 1000) * 1000).toLocaleString('ko-KR') %></div></td>
               <td><span class="stock-cell <%= value.laptopLeftCount <= 3 ? 'stock-low' : 'stock-ok' %>"><%= value.laptopLeftCount %></span></td>
               <td>
                 <select class="spec-select new-product-status" id="<%= value._id %>">
-                  <option value="PAUSE"   <%= value.laptopStatus === "PAUSE"   ? 'selected' : '' %>>PAUSE</option>
-                  <option value="PROCESS" <%= value.laptopStatus === "PROCESS" ? 'selected' : '' %>>PROCESS</option>
-                  <option value="DELETE"  <%= value.laptopStatus === "DELETE"  ? 'selected' : '' %>>DELETE</option>
+                  <option value="PROCESS" <%= value.laptopStatus === "PROCESS" ? 'selected' : '' %>>On sale · 판매중</option>
+                  <option value="PAUSE"   <%= value.laptopStatus === "PAUSE"   ? 'selected' : '' %>>Hidden · 숨김</option>
+                  <option value="DELETE"  <%= value.laptopStatus === "DELETE"  ? 'selected' : '' %>>Deleted · 삭제</option>
                 </select>
+              </td>
+              <td>
+                <a class="btn btn-ghost btn-sm" href="/admin/item/edit/<%= value._id %>"><i class="fa fa-pen"></i> Edit · 수정</a>
               </td>
             </tr>
             <% }) %>
@@ -109,6 +127,7 @@
                   <option value="SAMSUNG">Samsung</option>
                   <option value="MICROSOFT">Microsoft</option>
                   <option value="HUAWEI">Huawei</option>
+                  <option value="LG">LG</option>
                 </select>
               </div>
               <div class="form-group">
@@ -188,7 +207,7 @@
               <div class="upload-grid">
                 <% for(let i = 1; i <= 5; i++) { %>
                 <div class="upload-box">
-                  <img src="/img/upload.svg" id="image-section-<%= i %>" alt="Upload" />
+                  <img src="/img/no-photo.svg" id="image-section-<%= i %>" alt="Upload" />
                   <i class="fa fa-plus upload-icon"></i>
                   <input type="file" name="laptopImages" class="image-<%= i %>" onchange="previewFileHandler(this, <%= i %>)" <%= i === 1 ? 'required' : '' %> />
                 </div>

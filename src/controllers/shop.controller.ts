@@ -1,12 +1,16 @@
 import { NextFunction, Request, Response } from "express";
 import { T } from "../libs/types/common";
 import MemberService from "../models/Member.service";
+import OrderService from "../models/Order.service";
+import ReviewService from "../models/Review.service";
 import { AdminRequest, LoginInput, MemberInput } from "@/libs/types/members";
 import { MemberType } from "@/libs/enums/member.enum";
 import Errors, { HttpCode, Message } from "@/libs/Errors";
 import { alertAndRedirect, alertOnly } from "@/libs/utils/ssr";
 const shopController: T = {};
 const memberService = new MemberService();
+const orderService = new OrderService();
+const reviewService = new ReviewService();
 shopController.goHome = (req: Request, res: Response) => {
   try {
     console.log("goHome");
@@ -97,19 +101,39 @@ shopController.logout = async (req: AdminRequest, res: Response) => {
 shopController.getUsers = async (req: Request, res: Response) => {
   try {
     console.log("getUsers");
-    const result = await memberService.getUsers();
+    const q = String(req.query.q ?? "").slice(0, 40);
+    const result = await memberService.getUsersForAdmin({
+      q,
+      status: String(req.query.status ?? ""),
+      page: Number(req.query.page) || 1,
+    });
 
-    res.render("users", { users: result });
+    res.render("users", { ...result, q });
   } catch (error) {
     console.log("Error, getUsers:", error);
     res.redirect("/admin/login");
   }
 };
 
-shopController.updateChosenUser = async (req: Request, res: Response) => {
+shopController.getUser = async (req: AdminRequest, res: Response) => {
+  try {
+    console.log("getUser");
+    const [user, orders, reviews] = await Promise.all([
+      memberService.getUserForAdmin(req.params.id),
+      orderService.getOrdersOfMember(req.params.id),
+      reviewService.getMemberReviews(req.params.id),
+    ]);
+    res.render("user-detail", { user, orders, reviews, isSelf: String(req.member?._id) === String(user._id) });
+  } catch (error) {
+    console.log("Error, getUser:", error);
+    alertAndRedirect(res, Message.NO_DATA_FOUND, "/admin/user/all");
+  }
+};
+
+shopController.updateChosenUser = async (req: AdminRequest, res: Response) => {
   try {
     console.log("updateChosenUser");
-    const result = await memberService.updateChosenUser(req.body);
+    const result = await memberService.updateChosenUser(req.body, req.session?.member?._id);
     res.status(HttpCode.OK).json({ data: result });
   } catch (error) {
     console.log("Error, updateChosenUser:", error);

@@ -9,6 +9,7 @@ export enum LaptopBrand {
   SAMSUNG = "SAMSUNG",
   MICROSOFT = "MICROSOFT",
   HUAWEI = "HUAWEI",
+  LG = "LG",
 }
 
 export enum LaptopCategory {

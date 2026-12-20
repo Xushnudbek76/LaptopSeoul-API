@@ -6,6 +6,15 @@ import Errors, { HttpCode, Message } from "@/libs/Errors";
 import AuthService from "@/models/Auth.service";
 import { AUTH_TIMER } from "@/libs/config";
 
+// The site and the API share one origin in production, so "lax" is enough;
+// secure keeps the cookie on HTTPS only. httpOnly stays off because the
+// frontend reads it to know whether someone is logged in.
+const authCookieOptions = {
+  httpOnly: false,
+  sameSite: "lax" as const,
+  secure: process.env.NODE_ENV === "production",
+};
+
 //React
 const memberService = new MemberService();
 const authService = new AuthService();
@@ -19,8 +28,8 @@ memberController.signup = async (req: Request, res: Response) => {
       token = await authService.createToken(result);
 
     res.cookie("accessToken", token, {
+      ...authCookieOptions,
       maxAge: AUTH_TIMER * 3600 * 1000,
-      httpOnly: false,
     });
 
     res.status(HttpCode.CREATED).json({ member: result, accessToken: token });
@@ -38,8 +47,8 @@ memberController.login = async (req: Request, res: Response) => {
       result: Member = await memberService.login(input),
       token = await authService.createToken(result);
     res.cookie("accessToken", token, {
+      ...authCookieOptions,
       maxAge: AUTH_TIMER * 3600 * 1000,
-      httpOnly: false,
     });
 
     res.status(HttpCode.OK).json({ member: result, accessToken: token });
@@ -53,7 +62,7 @@ memberController.login = async (req: Request, res: Response) => {
 memberController.logout = (req: ExtendedRequest, res: Response) => {
   try {
     console.log("logout");
-    res.cookie("accessToken", null, { maxAge: 0, httpOnly: true });
+    res.cookie("accessToken", null, { ...authCookieOptions, maxAge: 0 });
     res.status(HttpCode.OK).json({ logout: true });
   } catch (error) {
     console.log("Error, logout:", error);
@@ -92,6 +101,19 @@ memberController.updateMember = async (req: ExtendedRequest, res: Response) => {
   }
 };
 
+memberController.changePassword = async (req: ExtendedRequest, res: Response) => {
+  try {
+    console.log("changePassword");
+    const { currentPassword, newPassword } = req.body ?? {};
+    await memberService.changePassword(req.member, currentPassword, newPassword);
+    res.status(HttpCode.OK).json({ changed: true });
+  } catch (error) {
+    console.log("Error, changePassword:", error);
+    if (error instanceof Errors) res.status(error.code).json(error);
+    else res.status(Errors.standard.code).json(Errors.standard);
+  }
+};
+
 memberController.getTopUsers = async (req: Request, res: Response) => {
   try {
     console.log("getTopUsers");
@@ -116,6 +138,9 @@ memberController.verifyAuth = async (
 
     if (!req.member)
       throw new Errors(HttpCode.UNAUTHORIZED, Message.NOT_AUTHENTICATED);
+    // A blocked or deleted account loses access at once, not when its token expires.
+    if (!(await memberService.isActive(req.member._id)))
+      throw new Errors(HttpCode.FORBIDDEN, Message.BLOCKED_USER);
     next();
   } catch (error) {
     console.log("Error, verifyAuth:", error);

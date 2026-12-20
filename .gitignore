@@ -9,3 +9,10 @@ uploads/members/*
 !uploads/products/
 uploads/products/*
 !uploads/products/.gitkeep
+
+# Local-only notes such as admin login details
+*.local.txt
+
+# Local PostgreSQL data (npm run db:local) and generated Prisma client
+.postgres
+src/generated

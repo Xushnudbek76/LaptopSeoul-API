@@ -35,6 +35,10 @@ export interface ItemInquiry {
   laptopRam?: LaptopRam;
   laptopStorage?: LaptopStorage;
   laptopBrand?: LaptopBrand;
+  laptopCondition?: LaptopCondition;
+  minPrice?: number;
+  maxPrice?: number;
+  inStock?: boolean;
   search: string;
 }
 export interface LaptopInput {
